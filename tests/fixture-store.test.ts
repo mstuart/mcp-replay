@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, it } from "node:test";
@@ -58,6 +58,28 @@ describe("FixtureStore", () => {
   it("load handles nonexistent directory gracefully", async () => {
     await store.load("/nonexistent/path/that/does/not/exist");
     // should not throw
+  });
+
+  it("reports the malformed fixture path without importing other records", async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), "mcp-replay-test-"));
+    t.after(() => rm(dir, { force: true, recursive: true }));
+    const saved = new FixtureStore();
+    saved.set("tools/list", undefined, makeResponse("saved"));
+    await saved.save(dir);
+    const badFile = join(dir, "tools_list", "z-invalid.json");
+    await writeFile(badFile, "null");
+    store.set("test/existing", undefined, makeResponse("retained"));
+
+    await assert.rejects(store.load(dir), {
+      message: `Invalid fixture record: ${badFile}`,
+      name: "TypeError",
+    });
+    assert.equal(store.get("tools/list"), undefined);
+    assert.ok(store.get("test/existing"));
+
+    await rm(badFile);
+    await store.load(dir);
+    assert.ok(store.get("tools/list"));
   });
 
   it("clear removes all fixtures", () => {
