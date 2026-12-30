@@ -1,4 +1,5 @@
 import { FixtureStore } from "./fixture-store.js";
+import { scrub } from "./hash.js";
 import type {
   McpReplayClient,
   McpRequest,
@@ -14,7 +15,7 @@ export class McpReplay {
     this.opts = {
       fallback: opts.fallback ?? "fail-fast",
       fixtureDir: opts.fixtureDir,
-      scrubFields: opts.scrubFields ?? [],
+      scrubFields: [...(opts.scrubFields ?? [])],
       strategy: opts.strategy ?? "match-by-hash",
     };
     this.store = new FixtureStore(this.opts.scrubFields);
@@ -36,9 +37,14 @@ export class McpReplay {
     }
 
     if (this.opts.fallback === "fail-fast") {
+      const { scrubFields } = this.opts;
+      const diagnosticParams =
+        scrubFields.length > 0
+          ? scrub(request.params, scrubFields)
+          : request.params;
       return Promise.reject(
         new Error(
-          `McpReplay: no fixture found for method="${request.method}" params=${JSON.stringify(request.params)}`
+          `McpReplay: no fixture found for method="${request.method}" params=${JSON.stringify(diagnosticParams)}`
         )
       );
     }

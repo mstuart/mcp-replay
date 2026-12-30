@@ -14,6 +14,25 @@ const makeResponse = (text: string): McpResponse => ({
 
 const NO_FIXTURE_PATTERN = /no fixture found/;
 
+it("omits configured scrub fields from fixture-miss diagnostics", async () => {
+  const replay = new McpReplay({
+    fixtureDir: "unused",
+    scrubFields: ["token"],
+  });
+  await assert.rejects(
+    replay.intercept({
+      id: 1,
+      jsonrpc: "2.0",
+      method: "tools/call",
+      params: { arguments: { token: "synthetic-test-value" }, name: "weather" },
+    }),
+    {
+      message:
+        'McpReplay: no fixture found for method="tools/call" params={"arguments":{},"name":"weather"}',
+    }
+  );
+});
+
 describe("McpReplay", () => {
   let fixtureDir: string;
   let replay: McpReplay;
