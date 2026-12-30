@@ -137,7 +137,7 @@ const hash = hashRequest('tools/call', { name: 'get_weather', arguments: { city:
 
 ## Scrubbing secrets
 
-Use `scrubFields` to strip sensitive fields from params before hashing and before saving to fixtures. This ensures that different API keys produce the same fixture match:
+Use `scrubFields` to strip sensitive fields from params before hashing, saving to fixtures, and reporting a fixture miss. This ensures that different API keys produce the same fixture match:
 
 ```typescript
 const replay = new McpReplay({
