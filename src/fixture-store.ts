@@ -3,6 +3,21 @@ import { join } from "node:path";
 import { hashRequest, scrub } from "./hash.js";
 import type { Fixture, IFixtureStore, McpResponse } from "./types.js";
 
+function parseFixture(content: string, filePath: string): Fixture {
+  const fixture = JSON.parse(content) as Partial<Fixture> | null;
+  if (
+    typeof fixture?.paramsHash !== "string" ||
+    typeof fixture.method !== "string" ||
+    typeof fixture.recordedAt !== "string" ||
+    fixture.response?.jsonrpc !== "2.0" ||
+    (typeof fixture.response.id !== "number" &&
+      typeof fixture.response.id !== "string")
+  ) {
+    throw new TypeError(`Invalid fixture record: ${filePath}`);
+  }
+  return fixture as Fixture;
+}
+
 export class FixtureStore implements IFixtureStore {
   private readonly fixtures = new Map<string, Fixture>();
   private readonly scrubFields: string[];
@@ -89,11 +104,9 @@ export class FixtureStore implements IFixtureStore {
           files
             .filter((file) => file.endsWith(".json"))
             .map(async (file): Promise<Fixture> => {
-              const content = await readFile(
-                join(fullMethodDir, file),
-                "utf-8"
-              );
-              return JSON.parse(content) as Fixture;
+              const filePath = join(fullMethodDir, file);
+              const content = await readFile(filePath, "utf-8");
+              return parseFixture(content, filePath);
             })
         );
       })
