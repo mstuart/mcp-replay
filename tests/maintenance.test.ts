@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
@@ -65,6 +73,37 @@ it("load reports invalid fixture roots instead of silently starting empty", asyn
   await assert.rejects(new FixtureStore().load(file), { code: "ENOTDIR" });
   await new FixtureStore().load(join(dir, "missing"));
   await new FixtureStore().load(dir); // Non-directory entries remain ignorable.
+});
+
+it("loads fixtures next to directories with JSON-like names", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "replay-directory-"));
+  t.after(() => rm(dir, { force: true, recursive: true }));
+  const source = new FixtureStore();
+  const response = { id: 1, jsonrpc: "2.0" as const, result: [] };
+  source.set("tools/list", undefined, response);
+  await source.save(dir);
+  await mkdir(join(dir, "tools_list", "archive.json"));
+
+  const destination = new FixtureStore();
+  await destination.load(dir);
+
+  assert.deepEqual(destination.get("tools/list")?.response, response);
+});
+
+it("rejects duplicate fixture IDs before importing the batch", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "replay-duplicate-"));
+  t.after(() => rm(dir, { force: true, recursive: true }));
+  const source = new FixtureStore();
+  const response = { id: 1, jsonrpc: "2.0" as const, result: [] };
+  source.set("tools/list", undefined, response);
+  await source.save(dir);
+  const methodDir = join(dir, "tools_list");
+  const [file] = await readdir(methodDir);
+  await copyFile(join(methodDir, file), join(methodDir, `copy-${file}`));
+
+  const destination = new FixtureStore();
+  await assert.rejects(destination.load(dir), { name: "TypeError" });
+  assert.equal(destination.get("tools/list"), undefined);
 });
 
 it("scrubbing preserves own __proto__ fields without changing prototypes", () => {

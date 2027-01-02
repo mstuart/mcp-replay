@@ -1,3 +1,4 @@
+import type { Dirent } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { hashRequest, scrub } from "./hash.js";
@@ -87,9 +88,9 @@ export class FixtureStore implements IFixtureStore {
     const fixtureGroups = await Promise.all(
       methodDirs.map(async (methodDir): Promise<Fixture[]> => {
         const fullMethodDir = join(dirPath, methodDir);
-        let files: string[];
+        let entries: Dirent[];
         try {
-          files = await readdir(fullMethodDir);
+          entries = await readdir(fullMethodDir, { withFileTypes: true });
         } catch (error) {
           if (
             error instanceof Error &&
@@ -101,18 +102,27 @@ export class FixtureStore implements IFixtureStore {
           throw error;
         }
         return Promise.all(
-          files
-            .filter((file) => file.endsWith(".json"))
-            .map(async (file): Promise<Fixture> => {
-              const filePath = join(fullMethodDir, file);
+          entries
+            .filter(
+              (entry) => !entry.isDirectory() && entry.name.endsWith(".json")
+            )
+            .map(async (entry): Promise<Fixture> => {
+              const filePath = join(fullMethodDir, entry.name);
               const content = await readFile(filePath, "utf-8");
               return parseFixture(content, filePath);
             })
         );
       })
     );
+    const imported = new Map<string, Fixture>();
     for (const fixture of fixtureGroups.flat()) {
-      this.fixtures.set(fixture.paramsHash, fixture);
+      if (imported.has(fixture.paramsHash)) {
+        throw new TypeError(`Duplicate fixture key: ${fixture.paramsHash}`);
+      }
+      imported.set(fixture.paramsHash, fixture);
+    }
+    for (const [key, fixture] of imported) {
+      this.fixtures.set(key, fixture);
     }
   }
 
